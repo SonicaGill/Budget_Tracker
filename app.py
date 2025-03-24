@@ -2,8 +2,9 @@ import gradio as gr
 import pandas as pd
 from datetime import datetime
 
-# List to store expenses
-expenses = []
+# Lists to store expenses
+current_expenses = []  # Active tracking session
+past_expenses = []  # Stores old expense records
 
 def add_expense(category, amount, date):
     """Add an expense and return confirmation message."""
@@ -17,7 +18,7 @@ def add_expense(category, amount, date):
         # Validate date format
         datetime.strptime(date, "%Y-%m-%d")
 
-        expenses.append({"Category": category, "Amount (Rs)": amount, "Date": date})
+        current_expenses.append({"Category": category, "Amount (Rs)": amount, "Date": date})
         return f"✅ Expense added: {category} - Rs {amount} on {date}"
     
     except ValueError:
@@ -25,33 +26,55 @@ def add_expense(category, amount, date):
 
 def get_expenses():
     """Show all recorded expenses in a structured table format."""
-    if not expenses:
+    if not current_expenses:
         return pd.DataFrame(columns=["Category", "Amount (Rs)", "Date"])
 
-    return pd.DataFrame(expenses)
+    return pd.DataFrame(current_expenses)
 
 def get_total_expenses(date_or_month=""):
     """Get total expenses for a specific day, month, or all time."""
-    if not expenses:
+    if not current_expenses:
         return "ℹ️ No expenses recorded yet."
 
     if date_or_month:
         try:
             if len(date_or_month) == 10:  # YYYY-MM-DD
                 datetime.strptime(date_or_month, "%Y-%m-%d")
-                total = sum(exp['Amount (Rs)'] for exp in expenses if exp['Date'] == date_or_month)
+                total = sum(exp['Amount (Rs)'] for exp in current_expenses if exp['Date'] == date_or_month)
                 return f"💰 Total expenses on {date_or_month}: Rs {total}"
             elif len(date_or_month) == 7:  # YYYY-MM
                 datetime.strptime(date_or_month, "%Y-%m")
-                total = sum(exp['Amount (Rs)'] for exp in expenses if exp['Date'].startswith(date_or_month))
+                total = sum(exp['Amount (Rs)'] for exp in current_expenses if exp['Date'].startswith(date_or_month))
                 return f"📆 Total expenses in {date_or_month}: Rs {total}"
             else:
                 return "❌ Invalid date format! Use YYYY-MM-DD or YYYY-MM."
         except ValueError:
             return "❌ Invalid date format!"
     else:
-        total = sum(exp['Amount (Rs)'] for exp in expenses)
+        total = sum(exp['Amount (Rs)'] for exp in current_expenses)
         return f"💵 Total expenses for all time: Rs {total}"
+
+def reset_expenses():
+    """Move current expenses to past expenses and reset tracking."""
+    global current_expenses, past_expenses
+    if current_expenses:
+        past_expenses.append({"Session": len(past_expenses) + 1, "Expenses": current_expenses.copy()})
+        current_expenses.clear()
+        return "✅ New tracking session started! Old expenses are saved."
+    return "⚠️ No expenses to save!"
+
+def show_past_expenses():
+    """Show all past expense sessions."""
+    if not past_expenses:
+        return "ℹ️ No past records available."
+    
+    records = []
+    for session in past_expenses:
+        session_num = session["Session"]
+        total = sum(exp['Amount (Rs)'] for exp in session["Expenses"])
+        records.append(f"📂 Session {session_num}: Rs {total} spent.")
+    
+    return "\n".join(records)
 
 # Gradio UI
 with gr.Blocks() as demo:
@@ -80,4 +103,17 @@ with gr.Blocks() as demo:
     total_output = gr.Textbox(label="Total Expenses")
     total_button.click(get_total_expenses, inputs=[date_or_month_input], outputs=total_output)
 
+    # Reset Expenses Section
+    gr.Markdown("### 🔄 Start a New Expense Track")
+    reset_button = gr.Button("🔄 Start New Tracking Session")
+    reset_output = gr.Textbox(label="Reset Status")
+    reset_button.click(reset_expenses, outputs=reset_output)
+
+    # Show Past Records Section
+    gr.Markdown("### 📁 View Past Expense Sessions")
+    past_button = gr.Button("📁 Show Past Records")
+    past_output = gr.Textbox(label="Past Expense Records", interactive=False)
+    past_button.click(show_past_expenses, outputs=past_output)
+
+# Launch the Gradio app
 demo.launch()
