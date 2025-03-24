@@ -1,3 +1,4 @@
+# Install required libraries (if not installed)
 import gradio as gr
 import pandas as pd
 from datetime import datetime
@@ -11,7 +12,7 @@ def add_expense(category, amount, date):
     try:
         if not category or not amount or not date:
             return "⚠️ All fields are required!"
-        
+
         # Convert amount to float
         amount = float(amount)
 
@@ -20,7 +21,7 @@ def add_expense(category, amount, date):
 
         current_expenses.append({"Category": category, "Amount (Rs)": amount, "Date": date})
         return f"✅ Expense added: {category} - Rs {amount} on {date}"
-    
+
     except ValueError:
         return "❌ Invalid date format! Use YYYY-MM-DD."
 
@@ -28,7 +29,6 @@ def get_expenses():
     """Show all recorded expenses in a structured table format."""
     if not current_expenses:
         return pd.DataFrame(columns=["Category", "Amount (Rs)", "Date"])
-
     return pd.DataFrame(current_expenses)
 
 def get_total_expenses(date_or_month=""):
@@ -67,14 +67,27 @@ def show_past_expenses():
     """Show all past expense sessions."""
     if not past_expenses:
         return "ℹ️ No past records available."
-    
+
     records = []
     for session in past_expenses:
         session_num = session["Session"]
         total = sum(exp['Amount (Rs)'] for exp in session["Expenses"])
         records.append(f"📂 Session {session_num}: Rs {total} spent.")
-    
+
     return "\n".join(records)
+
+def delete_past_expenses(session_number):
+    """Delete a specific past expense session."""
+    global past_expenses
+    try:
+        session_number = int(session_number)
+        for i, session in enumerate(past_expenses):
+            if session["Session"] == session_number:
+                del past_expenses[i]
+                return f"🗑️ Deleted session {session_number} successfully!"
+        return "⚠️ Session not found!"
+    except ValueError:
+        return "❌ Invalid session number!"
 
 # Gradio UI
 with gr.Blocks() as demo:
@@ -86,7 +99,7 @@ with gr.Blocks() as demo:
         amount = gr.Number(label="Amount (Rs)", precision=2)
         date = gr.Textbox(label="Date (YYYY-MM-DD)", placeholder="YYYY-MM-DD")
         add_button = gr.Button("➕ Add Expense")
-    
+
     add_output = gr.Textbox(label="Status")
     add_button.click(add_expense, inputs=[category, amount, date], outputs=add_output)
 
@@ -115,5 +128,12 @@ with gr.Blocks() as demo:
     past_output = gr.Textbox(label="Past Expense Records", interactive=False)
     past_button.click(show_past_expenses, outputs=past_output)
 
-# Launch the Gradio app
+    # Delete Past Records Section
+    gr.Markdown("### 🗑️ Delete Past Expense Sessions")
+    delete_input = gr.Textbox(label="Enter Session Number to Delete")
+    delete_button = gr.Button("🗑️ Delete Session")
+    delete_output = gr.Textbox(label="Delete Status")
+    delete_button.click(delete_past_expenses, inputs=[delete_input], outputs=delete_output)
+
+# Launch the app
 demo.launch()
